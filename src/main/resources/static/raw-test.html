@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>PulseHub Raw WebSocket Test</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            margin: 40px;
+            background-color: #f5f5f7;
+            color: #333;
+        }
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+        }
+        h1 {
+            margin-top: 0;
+            color: #1d1d1f;
+        }
+        .status {
+            padding: 10px;
+            border-radius: 6px;
+            font-weight: bold;
+            margin-bottom: 20px;
+        }
+        .connected {
+            background-color: #e2f6ea;
+            color: #137333;
+        }
+        .disconnected {
+            background-color: #fce8e6;
+            color: #c5221f;
+        }
+        .connecting {
+            background-color: #fef7e0;
+            color: #b06000;
+        }
+        #log {
+            height: 250px;
+            overflow-y: auto;
+            border: 1px solid #d2d2d7;
+            border-radius: 6px;
+            padding: 10px;
+            font-family: monospace;
+            background-color: #fafafa;
+            margin-bottom: 20px;
+        }
+        .log-entry {
+            margin-bottom: 5px;
+            border-bottom: 1px solid #f5f5f7;
+            padding-bottom: 5px;
+        }
+        .log-entry.in { color: #1a73e8; }
+        .log-entry.out { color: #137333; }
+        .log-entry.sys { color: #5f6368; font-style: italic; }
+        input[type="text"] {
+            width: calc(100% - 110px);
+            padding: 10px;
+            border: 1px solid #d2d2d7;
+            border-radius: 6px;
+            font-size: 16px;
+        }
+        button {
+            padding: 10px 20px;
+            background-color: #0071e3;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        button:hover {
+            background-color: #0077ed;
+        }
+        .btn-group {
+            margin-top: 15px;
+            display: flex;
+            gap: 10px;
+        }
+        .btn-danger {
+            background-color: #df2c2c;
+        }
+        .btn-danger:hover {
+            background-color: #e53c3c;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>PulseHub Raw WS Test</h1>
+    <div id="status" class="status disconnected">Disconnected</div>
+    
+    <div id="log"></div>
+    
+    <div style="display: flex; gap: 10px;">
+        <input type="text" id="messageInput" placeholder="Type a message to echo..." disabled>
+        <button id="sendBtn" onclick="sendMessage()" disabled>Send</button>
+    </div>
+
+    <div class="btn-group">
+        <button id="connectBtn" onclick="connect()">Connect</button>
+        <button id="disconnectBtn" onclick="disconnect()" class="btn-danger" disabled>Disconnect</button>
+    </div>
+</div>
+
+<script>
+    let ws = null;
+    const logDiv = document.getElementById('log');
+    const statusDiv = document.getElementById('status');
+    const messageInput = document.getElementById('messageInput');
+    const sendBtn = document.getElementById('sendBtn');
+    const connectBtn = document.getElementById('connectBtn');
+    const disconnectBtn = document.getElementById('disconnectBtn');
+
+    function appendLog(text, type = 'sys') {
+        const entry = document.createElement('div');
+        entry.className = `log-entry ${type}`;
+        entry.textContent = `[${new Date().toLocaleTimeString()}] ${text}`;
+        logDiv.appendChild(entry);
+        logDiv.scrollTop = logDiv.scrollHeight;
+    }
+
+    function connect() {
+        statusDiv.className = 'status connecting';
+        statusDiv.textContent = 'Connecting...';
+        appendLog('Initiating HTTP GET request with Upgrade headers...', 'sys');
+        
+        // Use the absolute path to the local server
+        ws = new WebSocket('ws://localhost:8081/ws/raw');
+        
+        ws.onopen = function() {
+            statusDiv.className = 'status connected';
+            statusDiv.textContent = 'Connected';
+            appendLog('HTTP 101 Switching Protocols received! Connection is now stateful TCP.', 'sys');
+            messageInput.disabled = false;
+            sendBtn.disabled = false;
+            connectBtn.disabled = true;
+            disconnectBtn.disabled = false;
+        };
+
+        ws.onmessage = function(event) {
+            const data = event.data;
+            if (data.startsWith('SYSTEM:')) {
+                appendLog(data, 'sys');
+            } else {
+                appendLog(`Received: ${data}`, 'in');
+            }
+        };
+
+        ws.onclose = function(event) {
+            statusDiv.className = 'status disconnected';
+            statusDiv.textContent = 'Disconnected';
+            appendLog(`Connection closed. Code: ${event.code}, Reason: ${event.reason || 'None'}`, 'sys');
+            messageInput.disabled = true;
+            sendBtn.disabled = true;
+            connectBtn.disabled = false;
+            disconnectBtn.disabled = true;
+            ws = null;
+        };
+
+        ws.onerror = function(error) {
+            appendLog(`Error occurred: ${JSON.stringify(error)}`, 'sys');
+        };
+    }
+
+    function disconnect() {
+        if (ws) {
+            appendLog('Closing TCP connection...', 'sys');
+            ws.close();
+        }
+    }
+
+    function sendMessage() {
+        const text = messageInput.value.trim();
+        if (text && ws) {
+            appendLog(`Sending: ${text}`, 'out');
+            ws.send(text);
+            messageInput.value = '';
+            messageInput.focus();
+        }
+    }
+
+    // Allow Enter key to send message
+    messageInput.addEventListener('keypress', function(event) {
+        if (event.key === 'Enter') {
+            sendMessage();
+        }
+    });
+</script>
+</body>
+</html>

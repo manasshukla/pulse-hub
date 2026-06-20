@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>PulseHub SRE Alert Dashboard</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            background-color: #f5f5f7;
+            color: #1d1d1f;
+            display: flex;
+            height: 100vh;
+        }
+        
+        /* Sidebar Styles */
+        .sidebar {
+            width: 300px;
+            background-color: #1d1d1f;
+            color: white;
+            padding: 30px 20px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            box-shadow: 2px 0 10px rgba(0,0,0,0.1);
+        }
+        .sidebar h2 {
+            margin-top: 0;
+            font-size: 24px;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .sidebar h2 span {
+            color: #ff453a;
+        }
+        .connection-box {
+            background-color: #2c2c2e;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: bold;
+            font-size: 14px;
+            margin-bottom: 10px;
+        }
+        .dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+        .dot.connected { background-color: #30d158; box-shadow: 0 0 8px #30d158; }
+        .dot.disconnected { background-color: #ff453a; box-shadow: 0 0 8px #ff453a; }
+        .dot.connecting { background-color: #ffd60a; box-shadow: 0 0 8px #ffd60a; }
+        
+        .user-box {
+            margin-bottom: 20px;
+        }
+        .user-box label {
+            font-size: 12px;
+            color: #8e8e93;
+            display: block;
+            margin-bottom: 5px;
+        }
+        .user-box input {
+            width: 100%;
+            padding: 10px;
+            background-color: #2c2c2e;
+            border: 1px solid #3a3a3c;
+            border-radius: 6px;
+            color: white;
+            font-size: 14px;
+            box-sizing: border-box;
+        }
+        
+        /* Main Content Styles */
+        .main-content {
+            flex-grow: 1;
+            padding: 40px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 30px;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .header h1 {
+            margin: 0;
+            font-size: 32px;
+            font-weight: 700;
+            letter-spacing: -1px;
+        }
+        
+        /* Alert Grid */
+        .alert-list {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        .alert-card {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-left: 6px solid #8e8e93;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .alert-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(0,0,0,0.08);
+        }
+        .alert-card.CRITICAL { border-left-color: #ff453a; }
+        .alert-card.HIGH { border-left-color: #ff9f0a; }
+        .alert-card.MEDIUM { border-left-color: #ffd60a; }
+        .alert-card.LOW { border-left-color: #30d158; }
+        .alert-card.RESOLVED {
+            border-left-color: #8e8e93;
+            background-color: #f5f5f7;
+            opacity: 0.6;
+        }
+        
+        .alert-info {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            max-width: 70%;
+        }
+        .alert-meta {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 12px;
+            color: #8e8e93;
+        }
+        .severity-badge {
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-weight: bold;
+            font-size: 10px;
+            text-transform: uppercase;
+        }
+        .severity-badge.CRITICAL { background-color: #ffd6d6; color: #ff453a; }
+        .severity-badge.HIGH { background-color: #ffe8d6; color: #ff9f0a; }
+        .severity-badge.MEDIUM { background-color: #fff9d6; color: #b08000; }
+        .severity-badge.LOW { background-color: #d6f6e6; color: #30d158; }
+        
+        .alert-title {
+            font-size: 18px;
+            font-weight: bold;
+            margin: 0;
+        }
+        .alert-msg {
+            font-size: 14px;
+            color: #515154;
+            margin: 0;
+        }
+        
+        /* Action Buttons */
+        .action-area {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 8px;
+        }
+        .btn {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        .btn-primary {
+            background-color: #0071e3;
+            color: white;
+        }
+        .btn-primary:hover {
+            background-color: #0077ed;
+        }
+        .btn-disabled {
+            background-color: #e5e5ea;
+            color: #aeaeb2;
+            cursor: not-allowed;
+        }
+        .status-text {
+            font-size: 12px;
+            font-weight: bold;
+        }
+        .status-text.CLAIMED { color: #ff9f0a; }
+        .status-text.OPEN { color: #ff453a; }
+        
+        /* Simulator Form */
+        .simulator-card {
+            background: white;
+            border-radius: 12px;
+            padding: 25px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+        }
+        .simulator-card h3 {
+            margin-top: 0;
+            margin-bottom: 15px;
+        }
+        .form-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            margin-bottom: 15px;
+        }
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        .form-group label {
+            font-size: 12px;
+            font-weight: bold;
+            color: #8e8e93;
+        }
+        .form-group input, .form-group select {
+            padding: 10px;
+            border: 1px solid #d2d2d7;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="sidebar">
+    <div>
+        <h2>Pulse<span>Hub</span></h2>
+        
+        <div class="connection-box">
+            <div class="status-indicator">
+                <span id="connDot" class="dot disconnected"></span>
+                <span id="connText">Disconnected</span>
+            </div>
+            <div style="display: flex; gap: 8px;">
+                <button class="btn btn-primary" id="connectBtn" onclick="connect()" style="padding: 6px 12px; font-size: 12px;">Connect</button>
+                <button class="btn btn-primary" id="disconnectBtn" onclick="disconnect()" style="padding: 6px 12px; font-size: 12px; background-color: #ff453a;" disabled>Disconnect</button>
+            </div>
+        </div>
+        
+        <div class="user-box">
+            <label for="username">Your SRE Username</label>
+            <input type="text" id="username" value="SRE_Agent_007">
+        </div>
+    </div>
+    
+    <div style="font-size: 11px; color: #8e8e93;">
+        PulseHub v0.1 — Sprint 1 Sandbox
+    </div>
+</div>
+<div class="main-content">
+    <!-- NEW: Live Metrics Widget -->
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.05);">
+        <div>
+            <h3 style="margin: 0 0 10px 0; color: #8e8e93; font-size: 14px; text-transform: uppercase;">Live Cluster CPU Usage</h3>
+            <div style="display: flex; align-items: center; gap: 15px;">
+                <span id="cpuText" style="font-size: 36px; font-weight: bold; min-width: 100px;">0.0%</span>
+                <div style="flex-grow: 1; background-color: #e5e5ea; height: 12px; border-radius: 6px; overflow: hidden;">
+                    <div id="cpuBar" style="width: 0%; background-color: #30d158; height: 100%; transition: width 0.5s, background-color 0.5s;"></div>
+                </div>
+            </div>
+            <span id="cpuServer" style="font-size: 11px; color: #8e8e93;">Waiting for data...</span>
+        </div>
+        <div>
+            <h3 style="margin: 0 0 10px 0; color: #8e8e93; font-size: 14px; text-transform: uppercase;">Live Cluster Memory Usage</h3>
+            <div style="display: flex; align-items: center; gap: 15px;">
+                <span id="memText" style="font-size: 36px; font-weight: bold; min-width: 100px;">0.0%</span>
+                <div style="flex-grow: 1; background-color: #e5e5ea; height: 12px; border-radius: 6px; overflow: hidden;">
+                    <div id="memBar" style="width: 0%; background-color: #0071e3; height: 100%; transition: width 0.5s;"></div>
+                </div>
+            </div>
+            <span id="memServer" style="font-size: 11px; color: #8e8e93;">Waiting for data...</span>
+        </div>
+    </div>
+<div class="main-content">
+    <div class="header">
+        <h1>Live Alert Board</h1>
+        <div style="font-size: 14px; color: #8e8e93;" id="alertCount">0 Active Alerts</div>
+    </div>
+    
+    <div class="alert-list" id="alertList">
+        <!-- Alerts will be dynamically inserted here -->
+    </div>
+    
+    <div class="simulator-card">
+        <h3>Trigger Custom Alert (REST Simulator)</h3>
+        <div class="form-grid">
+            <div class="form-group">
+                <label for="alertTitle">Alert Title</label>
+                <input type="text" id="alertTitle" placeholder="e.g., payment-service OOM">
+            </div>
+            <div class="form-group">
+                <label for="alertSeverity">Severity</label>
+                <select id="alertSeverity">
+                    <option value="CRITICAL">CRITICAL</option>
+                    <option value="HIGH">HIGH</option>
+                    <option value="MEDIUM">MEDIUM</option>
+                    <option value="LOW">LOW</option>
+                </select>
+            </div>
+        </div>
+        <div class="form-group" style="margin-bottom: 15px;">
+            <label for="alertMessage">Alert Message Detail</label>
+            <input type="text" id="alertMessage" placeholder="Detailed description of the failure...">
+        </div>
+        <button class="btn btn-primary" onclick="simulateAlert()">Trigger Alert via POST</button>
+    </div>
+</div>
+
+<!-- Load SockJS and STOMP libraries from CDN -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sockjs-client/1.6.1/sockjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
+
+<script>
+    let stompClient = null;
+    let alertsMap = new Map();
+    const orgId = "global-org";
+
+    // Load existing alerts on page load using REST API
+    async function loadExistingAlerts() {
+        try {
+            const response = await fetch('/api/alerts');
+            if (response.ok) {
+                const alerts = await response.json();
+                alertsMap.clear();
+                alerts.forEach(alert => {
+                    alertsMap.set(alert.id, alert);
+                });
+                renderAlerts();
+            }
+        } catch (err) {
+            console.error('Failed to fetch existing alerts:', err);
+        }
+    }
+
+    function renderAlerts() {
+        const alertList = document.getElementById('alertList');
+        alertList.innerHTML = '';
+        
+        const sortedAlerts = Array.from(alertsMap.values()).sort((a, b) => {
+            // Sort by severity weight first, then timestamp
+            const weights = { 'CRITICAL': 4, 'HIGH': 3, 'MEDIUM': 2, 'LOW': 1 };
+            const weightA = weights[a.severity] || 0;
+            const weightB = weights[b.severity] || 0;
+            if (weightA !== weightB) return weightB - weightA;
+            return new Date(b.timestamp) - new Date(a.timestamp);
+        });
+
+        document.getElementById('alertCount').textContent = `${sortedAlerts.length} Active Alerts`;
+
+        if (sortedAlerts.length === 0) {
+            alertList.innerHTML = '<div style="text-align: center; padding: 40px; color: #8e8e93; background: white; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.05);">No active alerts. System healthy.</div>';
+            return;
+        }
+
+        sortedAlerts.forEach(alert => {
+            const card = document.createElement('div');
+            
+            const isResolved = alert.status === 'RESOLVED';
+            card.className = `alert-card ${isResolved ? 'RESOLVED' : alert.severity}`;
+            
+            const isOpen = alert.status === 'OPEN';
+            const isClaimed = alert.status === 'CLAIMED';
+            const timeString = new Date(alert.timestamp).toLocaleTimeString();
+
+            card.innerHTML = `
+                <div class="alert-info">
+                    <div class="alert-meta">
+                        <span class="severity-badge ${alert.severity}">${alert.severity}</span>
+                        <span>Org: ${alert.orgId}</span>
+                        <span>•</span>
+                        <span>${timeString}</span>
+                    </div>
+                    <h3 class="alert-title">${alert.title}</h3>
+                    <p class="alert-msg">${alert.message}</p>
+                </div>
+                <div class="action-area">
+                    <span class="status-text ${alert.status}">${alert.status}</span>
+                    ${isOpen ? `<button class="btn btn-primary" onclick="claimAlert('${alert.id}')">Claim</button>` : ''}
+                    ${isClaimed ? `
+                        <span style="font-size: 12px; color: #8e8e93; margin-bottom: 5px;">Claimed by <b>${alert.claimedBy}</b></span>
+                        <button class="btn btn-primary" style="background-color: #30d158;" onclick="resolveAlert('${alert.id}')">Resolve</button>
+                    ` : ''}
+                    ${isResolved ? `<span style="font-size: 12px; color: #8e8e93;">Resolved by <b>${alert.claimedBy}</b></span>` : ''}
+                </div>
+            `;
+            alertList.appendChild(card);
+        });
+    }
+
+    let reconnectDelay = 1000; // Start with 1 second
+    const maxReconnectDelay = 30000; // Max out at 30 seconds
+
+    function connect() {
+        const connDot = document.getElementById('connDot');
+        const connText = document.getElementById('connText');
+        const connectBtn = document.getElementById('connectBtn');
+        const disconnectBtn = document.getElementById('disconnectBtn');
+
+        connDot.className = 'dot connecting';
+        connText.textContent = 'Connecting...';
+
+        const socket = new SockJS('/ws-stomp-sockjs');
+        stompClient = Stomp.over(socket);
+        
+        // Disable noisy debug logs in console to keep it clean
+        stompClient.debug = null;
+
+        stompClient.connect({}, function(frame) {
+            connDot.className = 'dot connected';
+            connText.textContent = 'Connected';
+            connectBtn.disabled = true;
+            disconnectBtn.disabled = false;
+            
+            // RESET backoff delay on successful connection!
+            reconnectDelay = 1000; 
+
+            console.log('STOMP Connected: ' + frame);
+
+            // Subscribe to the org-specific alerts topic
+            // Path: /topic/org/{orgId}/alerts
+            stompClient.subscribe(`/topic/org/${orgId}/alerts`, function(message) {
+                const alert = JSON.parse(message.body);
+                console.log('Received live alert update:', alert);
+                
+                // Update our map and re-render
+                alertsMap.set(alert.id, alert);
+                renderAlerts();
+            });
+
+            stompClient.subscribe('/topic/metrics', function(message) {
+                const metric = JSON.parse(message.body);
+                console.log('Received live metric update:', metric);
+
+                // Update CPU UI
+                const cpu = metric.cpuUsage.toFixed(1);
+                document.getElementById('cpuText').textContent = `${cpu}%`;
+                const cpuBar = document.getElementById('cpuBar');
+                cpuBar.style.width = `${cpu}%`;
+
+                // Color code CPU bar based on threshold
+                if (cpu > 80) cpuBar.style.backgroundColor = '#ff453a'; // Red (Critical)
+                else if (cpu > 60) cpuBar.style.backgroundColor = '#ff9f0a'; // Orange (High)
+                else cpuBar.style.backgroundColor = '#30d158'; // Green (Healthy)
+
+                document.getElementById('cpuServer').textContent = `Last update from: ${metric.serverId}`;
+                // Update Memory UI
+                const mem = metric.memoryUsage.toFixed(1);
+                document.getElementById('memText').textContent = `${mem}%`;
+                document.getElementById('memBar').style.width = `${mem}%`;
+                document.getElementById('memServer').textContent = `Last update from: ${metric.serverId}`;
+            });
+
+        }, function(error) {
+            console.error('STOMP Protocol Error:', error);
+            handleDisconnect();
+        });
+    }
+
+    function handleDisconnect() {
+        const connDot = document.getElementById('connDot');
+        const connText = document.getElementById('connText');
+        const connectBtn = document.getElementById('connectBtn');
+        const disconnectBtn = document.getElementById('disconnectBtn');
+
+        connDot.className = 'dot disconnected';
+        connText.textContent = 'Disconnected';
+        connectBtn.disabled = false;
+        disconnectBtn.disabled = true;
+
+        // Calculate Exponential Backoff + Jitter
+        // Jitter = random value between -500ms and +500ms
+        const jitter = Math.random() * 1000 - 500; 
+        const nextDelay = Math.min(reconnectDelay * 2, maxReconnectDelay) + jitter;
+        
+        console.log(`Connection lost. Attempting reconnect in ${(nextDelay / 1000).toFixed(1)} seconds...`);
+        
+        reconnectDelay = Math.min(reconnectDelay * 2, maxReconnectDelay);
+
+        setTimeout(function() {
+            connect();
+        }, nextDelay);
+    }
+
+    function disconnect() {
+        if (stompClient !== null) {
+            stompClient.disconnect(function() {
+                const connDot = document.getElementById('connDot');
+                const connText = document.getElementById('connText');
+                const connectBtn = document.getElementById('connectBtn');
+                const disconnectBtn = document.getElementById('disconnectBtn');
+
+                connDot.className = 'dot disconnected';
+                connText.textContent = 'Disconnected';
+                connectBtn.disabled = false;
+                disconnectBtn.disabled = true;
+                console.log("STOMP Disconnected cleanly.");
+            });
+        }
+    }
+
+    function claimAlert(alertId) {
+        if (stompClient && stompClient.connected) {
+            const username = document.getElementById('username').value.trim() || "Anonymous_SRE";
+            
+            // Send claim message over STOMP
+            // Destination: /app/alert.claim
+            stompClient.send("/app/alert.claim", {}, JSON.stringify({
+                alertId: alertId,
+                username: username
+            }));
+        } else {
+            alert("Cannot claim alert: Not connected to WebSocket broker!");
+        }
+    }
+
+    function resolveAlert(alertId) {
+        console.log("Resolve alert triggered ... ")
+        if (stompClient && stompClient.connected) {
+            const username = document.getElementById('username').value.trim() || "Anonymous_SRE";
+
+            // Send claim message over STOMP
+            // Destination: /app/alert.claim
+            stompClient.send("/app/alert.resolve", {}, JSON.stringify({
+                alertId: alertId,
+                username: username
+            }));
+        } else {
+            alert("Cannot claim alert: Not connected to WebSocket broker!");
+        }
+    }
+
+    async function simulateAlert() {
+        const title = document.getElementById('alertTitle').value.trim();
+        const severity = document.getElementById('alertSeverity').value;
+        const message = document.getElementById('alertMessage').value.trim();
+
+        if (!title) {
+            alert("Please provide an alert title!");
+            return;
+        }
+
+        const payload = {
+            title: title,
+            severity: severity,
+            message: message || "Manual simulation alert triggered from REST client.",
+            orgId: orgId
+        };
+
+        try {
+            const response = await fetch('/api/alerts', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            
+            if (response.ok) {
+                document.getElementById('alertTitle').value = '';
+                document.getElementById('alertMessage').value = '';
+            } else {
+                alert("Failed to trigger alert via REST API.");
+            }
+        } catch (err) {
+            console.error("Error triggering alert:", err);
+        }
+    }
+
+    // Load existing alerts and auto-connect on load
+    window.onload = function() {
+        loadExistingAlerts();
+        connect();
+    };
+</script>
+</body>
+</html>
